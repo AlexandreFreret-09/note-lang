@@ -1,5 +1,13 @@
 # Journal des changements
 
+## 1.4.2 — 2026-11-29
+
+### Changements
+- Ctrl+clic sur un @ : va sur la déclaration +, sinon sur les autres mentions et vis-versa
+
+### Correctifs
+- bug snippets pour les blocs (fermeture en trop)
+
 ## 1.4.1 — 2026-11-26
 
 ### Correctifs

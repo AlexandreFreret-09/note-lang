@@ -170,16 +170,21 @@ Un `#` peut également faire référence à un fichier existant :
 Le fichier est cherché à côté du fichier courant, à la racine de l'espace de travail, puis par son seul nom s'il est unique dans le dossier.  
 N'oubliez pas d'échapper le texte si le nom contient des symboles (`-`, `+`, `:`).
 
-## Entités : `+` déclare, `@` mentionne
+## Entités : `+`, `@` - déclaration et mention
 
-`+ animateurs : les personnes qui animent le jeu` déclare une entité ; `Fournis par @ animateurs` la mentionne.
+`+ animateurs : les personnes qui animent le jeu` déclare une entité ; `Fournis par @ animateurs` la mentionne.  
+Fonctionne entre les fichiers
 
-- **Ctrl+clic** sur une mention : aperçu de la déclaration et de toutes les mentions, dans tous les fichiers.
-- **Maj+F12** : la liste des références. **Survol** : la définition et le nombre de mentions.
-- Une entité mentionnée sans être déclarée marche aussi (un article de loi, une date…).
+- **Ctrl+clic** sur une mention : Emmène sur la déclaration mentionné ou ouvre un aperçu des déclaration si plusieurs portent le même nom.
+- **Ctrl+clic** sur une déclaration : Emmène sur la mention associé ou ouvre un aperçu des mentions si plusieurs y font référence.
+- **Maj+F12** : la liste des références.
+- **Survol** : la définition et le nombre de mentions.
+
+Une mention sans déclaration fonctionne également, elle fera référence a toutes les autres mentions du même nom.
+
 - **Complétion** : tape `@` et la liste propose les entités déclarées, puis celles déjà mentionnées.
 
-Rien ne s'affiche pour une entité déclarée que personne ne mentionne.
+Rien ne s'affiche pour une entité déclarée que non mentionnée.
 
 ## Navigation
 
