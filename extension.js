@@ -370,9 +370,9 @@ const baseNameOf = (document) => path.parse(document.fileName).name;
 // Mêmes règles que la grammaire : rien entre guillemets, dans un commentaire ou dans un bloc plat ; un « - » collé à un mot n'est pas une info.
 const SYMBOL_DESC = {
 	block:     ['bloc titre', 'Tout le texte d\'un fichier se trouve dans un bloc « nomDuFichier.suite { … } ».'],
-	section:   ['titre de section', '`[ n : titre ]( … )` : section d\'éléments'],
+	section:   ['titre de section', '`[ n : titre ]( … )`'],
 	titlesep:  ['séparateur du titre', 'Sépare le numéro du titre : `[ 1 : Introduction ]`.'],
-	list:      ['liste', '`< titre >( … )` : une liste de choses, chaque élément cité en est une.'],
+	list:      ['liste', '`< titre >( … )`'],
 	close:     ['fin de section ou de liste', 'Referme le `[ ]( … )` ou le `< >( … )` ouvert.'],
 	info:      ['info', ''],
 	numbered:  ['liste numérotée', '`1 - texte`, `2 - texte`…'],
@@ -768,7 +768,7 @@ const FIXED_COLORS = [
 	{"name": "Note Lang · Marqueurs | et /. ./", "scope": "constant.regexp.note", "settings": {"foreground": "#828282", "fontStyle": ""}},
 	{"name": "Note Lang · Terminé (=>)", "scope": "markup.inserted.note", "settings": {"foreground": "#499325", "fontStyle": ""}},
 	{"name": "Note Lang · Commencé (>)", "scope": "markup.changed.started.note", "settings": {"foreground": "#718b23", "fontStyle": ""}},
-	{"name": "Note Lang · Supprimé (/>)", "scope": "constant.character.note", "settings": {"foreground": "#828282", "fontStyle": ""}},
+	{"name": "Note Lang · Annulé (/>)", "scope": "constant.character.note", "settings": {"foreground": "#828282", "fontStyle": ""}},
 	{"name": "Note Lang · Mention (@)", "scope": "entity.name.tag.status.note", "settings": {"foreground": "#2b8bab", "fontStyle": ""}},
 	{"name": "Note Lang · Ponctuation (, ( ) _ +>)", "scope": "markup.inline.raw.note", "settings": {"foreground": "#828282", "fontStyle": ""}},
 	{"name": "Note Lang · Virgule isolée", "scope": "string.interpolated.note", "settings": {"foreground": "#828282", "fontStyle": ""}},
@@ -804,6 +804,30 @@ async function applyColors() {
 	if (value === null) return;
 	try { await editor.update('tokenColorCustomizations', value, vscode.ConfigurationTarget.Global); }
 	catch (e) { vscode.window.showWarningMessage(`Note Lang : impossible de changer les couleurs (${e.message}).`); }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Snippets de section [ ]( ) et de liste < >( ) : proposés par l'extension plutôt que par le fichier de snippets.
+// À la frappe de « [ », VS Code ajoute aussitôt « ] » (fermeture automatique) ; un snippet ordinaire ne remplace que ce qui a été tapé
+// et le « ] » restait à la fin : « )] ». Ici, le texte remplacé va jusqu'à ce caractère ajouté.
+const BLOCK_SNIPPETS = [
+	// name et description : ceux du fichier de snippets, affichés de la même façon (nom à droite, description et aperçu à côté)
+	{ label: '[titre]()',     open: '[', body: '[ ${1:Titre} ](\n\t$0\n)',           name: 'Section block',              description: 'Bloc de structure [ Titre ]( ... ) (Note Lang)' },
+	{ label: '[n : titre]()', open: '[', body: '[ ${1:1} : ${2:Titre} ](\n\t$0\n)', name: 'Section block (numbered)',   description: 'Bloc de structure (numéroté) [ n : Titre ]( ... ) (Note Lang)' },
+	{ label: '<titre>()',     open: '<', body: '< ${1:Titre} >(\n\t$0\n)',           name: 'Liste block',                description: "Bloc de liste d'informations < Titre >( ... ) (Note Lang)" },
+	{ label: '<n : titre>()', open: '<', body: '< ${1:1} : ${2:Titre} >(\n\t$0\n)', name: 'Liste block (numbered)',     description: "Bloc de liste d'informations (numéroté) < n : Titre >( ... ) (Note Lang)" },
+];
+const CLOSER = { '[': ']', '<': '>' };
+
+// before / after : texte de la ligne avant et après le curseur -> { start, end, open } ou null
+// start = colonne du [ ou < ; end = nombre de caractères à remplacer après le curseur (1 si c'est le ] ou > ajouté automatiquement)
+function blockSnippetContext(before, after) {
+	const m = /^(\s*)([[<])([^\]>(){}"]*)$/.exec(before);        // un [ ou < en début de ligne, et rien qui ferme encore
+	if (!m) return null;
+	const open = m[2], closer = CLOSER[open];
+	const tail = after.startsWith(closer) && after.slice(1).trim() === '' ? 1 : 0;
+	if (!tail && after.trim() !== '') return null;                 // autre chose après le curseur : on ne propose rien
+	return { start: m[1].length, end: tail, open };
 }
 
 function activate(context) {
@@ -918,6 +942,23 @@ function activate(context) {
 	sub(vscode.commands.registerCommand('noteLang.reveal', (p) => { if (!(allowed(p) && fileExists(p))) return; log(`Afficher dans l'explorateur : ${p}`); return reveal(p); }));
 	sub(vscode.commands.registerCommand('noteLang.exportMarkdown', (arg) => exportNote('md', arg)));
 	sub(vscode.commands.registerCommand('noteLang.exportPdf', (arg) => exportNote('pdf', arg)));
+
+	// snippets de section et de liste, en remplaçant le ] ou > ajouté automatiquement
+	sub(vscode.languages.registerCompletionItemProvider(SEL, {
+		provideCompletionItems(document, position) {
+			const text = document.lineAt(position.line).text;
+			const ctx = blockSnippetContext(text.slice(0, position.character), text.slice(position.character));
+			if (!ctx) return undefined;
+			const range = new vscode.Range(position.line, ctx.start, position.line, position.character + ctx.end);
+			return BLOCK_SNIPPETS.filter((s) => s.open === ctx.open).map((s, k) => {
+				const ci = new vscode.CompletionItem({ label: s.label, description: s.name }, vscode.CompletionItemKind.Snippet);
+				ci.insertText = new vscode.SnippetString(s.body);
+				ci.range = range; ci.filterText = s.label; ci.detail = s.description; ci.sortText = '0' + k;
+				ci.documentation = new vscode.MarkdownString().appendCodeblock(s.body.replace(/\$\{\d+:([^}]*)\}/g, '$1').replace(/\$0/g, ''), 'note');
+				return ci;
+			});
+		},
+	}, '[', '<'));
 
 	// à la frappe d'un # : toutes les cibles (titres, [ ], < >) ; d'un @ : les entités déjà déclarées (+), puis déjà mentionnées
 	sub(vscode.languages.registerCompletionItemProvider(SEL, {
