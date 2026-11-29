@@ -572,6 +572,15 @@ function entityTargets(key) {
 	const byPlace = (a, b) => (a.uri.fsPath === b.uri.fsPath ? a.line - b.line : a.uri.fsPath < b.uri.fsPath ? -1 : 1);
 	return { decls: decls.sort(byPlace), mentions: mentions.sort(byPlace) };
 }
+// Ctrl+clic sur une entité : où aller ?
+//  - sur un « + » : comme avant (les déclarations ; VS Code propose les références quand il n'y a que lui-même)
+//  - sur un « @ » : les « + » de ce nom s'il y en a (un seul : on y va directement), sinon les AUTRES « @ » de ce nom ; jamais lui-même
+// sameAs(t) : vrai si t est l'entité sous le curseur
+function pickEntityTargets(isDecl, decls, mentions, sameAs) {
+	if (isDecl) return mentions.length ? decls : [];             // une déclaration que personne ne mentionne : on ne réagit pas
+	if (decls.length) return decls;
+	return mentions.filter((m) => !sameAs(m));
+}
 const entityRange = (t) => new vscode.Range(t.line, t.start, t.line, t.end);
 const originRange = (t) => new vscode.Range(t.line, t.hit, t.line, t.end);
 
@@ -860,10 +869,11 @@ function activate(context) {
 		const ent = entityAt(document, position);
 		if (!ent) return undefined;
 		const { decls, mentions } = entityTargets(ent.key);
-		if (!mentions.length) return undefined;                 // une déclaration que personne ne mentionne : on ne réagit pas
 		const origin = originRange(ent);
-		const isDecl = decls.some((d) => d.line === ent.line && d.start === ent.start && d.uri.toString() === document.uri.toString());
-		return (isDecl ? decls : [...decls, ...mentions]).map((t) => ({
+		const sameAs = (t) => t.line === ent.line && t.start === ent.start && t.uri.toString() === document.uri.toString();
+		const targets = pickEntityTargets(decls.some(sameAs), decls, mentions, sameAs);
+		if (!targets.length) return undefined;
+		return targets.map((t) => ({
 			originSelectionRange: origin, targetUri: t.uri,
 			targetRange: new vscode.Range(t.line, 0, t.line, t.lineEnd), targetSelectionRange: entityRange(t) }));
 		}
@@ -1085,5 +1095,5 @@ function activate(context) {
 
 function deactivate() {}
 
-module.exports = { activate, deactivate, _colorSettingsFor: colorSettingsFor, _FIXED_COLORS: FIXED_COLORS, _symbolAt: symbolAt, _listSymbols: listSymbols, _maskBlocks2: maskBlocks, _resolveFile: resolveFile, _openersFor: openersFor, _shortPath: shortPath, _isAscii: isAscii, _fileRef: fileRef, _looksLikeFile: looksLikeFile, _relRef: relRef, _checkTitles: checkTitles, _checkOutsideBlocks: checkOutsideBlocks, _parseStructure: parseStructure, _extractRefs: extractRefs, _norm: norm,
+module.exports = { activate, deactivate, _pickEntityTargets: pickEntityTargets, _blockSnippetContext: blockSnippetContext, _colorSettingsFor: colorSettingsFor, _FIXED_COLORS: FIXED_COLORS, _symbolAt: symbolAt, _listSymbols: listSymbols, _maskBlocks2: maskBlocks, _resolveFile: resolveFile, _openersFor: openersFor, _shortPath: shortPath, _isAscii: isAscii, _fileRef: fileRef, _looksLikeFile: looksLikeFile, _relRef: relRef, _checkTitles: checkTitles, _checkOutsideBlocks: checkOutsideBlocks, _parseStructure: parseStructure, _extractRefs: extractRefs, _norm: norm,
 					_resolveRef: resolveRef, _chainAt: chainAt, _pathOf: pathOf, _buildTree: buildTree, _maskBlocks: maskBlocks, _parseEntities: parseEntities, _mentionContext: mentionContext, _refContext: refContext };
